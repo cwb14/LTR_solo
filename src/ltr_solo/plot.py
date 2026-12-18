@@ -18,7 +18,7 @@ import edlib
 import numpy as np
 from matplotlib import rc_context
 from matplotlib.backends.backend_pdf import PdfPages
-from matplotlib.collections import LineCollection, PatchCollection
+from matplotlib.collections import LineCollection
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, FancyArrowPatch, Polygon, Rectangle
@@ -29,15 +29,13 @@ from .io import InputError, open_fasta, read_elements, revcomp
 
 MM = 1 / 25.4
 WIDTH = 180
-FLANK = 8               # flanking bases drawn on each side of every LTR in the TSD matrix
+FLANK = 8               # flanking bases read on each side of an LTR for the TSD test
 SHIFT = 100             # the control: the right flank taken this many bp further on
 KEPT = ("high", "medium")
 MAX_SEQS = 12           # sequences drawn in the genome overview
 HUE = {"Copia": "#0072B2", "Gypsy": "#D55E00", "other": "#009E73"}
 LIGHT = {"Copia": "#A9CDE6", "Gypsy": "#F2BE9C", "other": "#A6D9C7"}
 TSD_C = "#E69F00"
-SOLO_C, INTACT_C = "#6E1F4F", "#CC79A7"     # solo-LTRs and intact elements where superfamily is not the point
-NULL_C = "#8C8C8C"
 FONT = ["Liberation Sans", "Arial", "DejaVu Sans"]
 MONO = ["Liberation Mono", "DejaVu Sans Mono"]
 STYLE = {"font.family": "sans-serif", "font.sans-serif": FONT, "font.size": 7, "axes.linewidth": 0.6,
@@ -77,29 +75,17 @@ def _get(fa, lens: dict, chrom: str, a: int, b: int) -> str:
     return "N" * (lo - a) + s + "N" * (b - hi) if b > a else ""
 
 
-def flank_rows(fa, lens: dict, sites: list[tuple[str, int, int]]):
-    """For each (chrom, start, end): the TSD matrix at the called ends and with the right flank SHIFT bp further on,
-    and whether the run's TSD rule finds a duplication in each case.
-
-    Each drawn base is compared with its partner one LTR-plus-TSD length away (a direct repeat in the 5-bp register):
-    left base -k with right base +(6-k), right base +j with left base -(6-j). The inner five columns on each side
-    are the target-site duplication; the outer three compare a flank with the LTR's own end and show chance.
-    Values: 1 same base, 0 different, -1 no data."""
+def tsd_found(fa, lens: dict, sites: list[tuple[str, int, int]]):
+    """For each (chrom, start, end): whether the run's TSD rule finds a duplication at the ends, and whether it
+    still finds one with the right flank taken SHIFT bp further on (chance)."""
     n = len(sites)
-    obs = np.full((n, 2 * FLANK), -1, np.int8)
-    ctl = np.full((n, 2 * FLANK), -1, np.int8)
     has, has_ctl = np.zeros(n, bool), np.zeros(n, bool)
     for i, (c, s, e) in enumerate(sites):
-        left = _get(fa, lens, c, s - FLANK, s + 3)                 # bases -8..-1 and the LTR's first three
-        right = _get(fa, lens, c, e - 3, e + SHIFT + FLANK)        # the LTR's last three, then the right flank
-        for m, r in ((obs, right[:3 + FLANK]), (ctl, right[SHIFT:SHIFT + 3 + FLANK])):
-            v = np.array([-1 if x == "N" or y == "N" else int(x == y) for x, y in zip(left, r)], np.int8)
-            m[i, :FLANK], m[i, FLANK:] = v[:FLANK], v[3:3 + FLANK]
-        seq = left[1:FLANK + 2] + right[1:]                         # genome s-7 .. s+2, then e-2 .. e+SHIFT+8
+        seq = _get(fa, lens, c, s - FLANK + 1, s + 2) + _get(fa, lens, c, e - 2, e + SHIFT + FLANK)
         a, b = FLANK - 1, FLANK + 1 + 2
         has[i] = find_tsd(seq, a, b, 1)[0] <= 1
         has_ctl[i] = find_tsd(seq, a, b, 1, SHIFT)[0] <= 1
-    return obs, ctl, has, has_ctl
+    return has, has_ctl
 
 
 def _ci(k: int, n: int) -> tuple[float, float]:
@@ -203,10 +189,8 @@ def load(out: str, genome: str, ltr: str) -> dict:
         els = read_elements(ltr)
     except (InputError, OSError):
         els = []
-    return {"calls": calls, "n_rows": len(solo), "fams": _table(os.path.join(out, "families.tsv")),
-            "check": [(_num(r["own_ltr_pair_k2p"]), _num(r["estimate"])) for r in _table(os.path.join(out, "dating_check.tsv"))
-                      if _num(r.get("own_ltr_pair_k2p")) is not None and _num(r.get("estimate")) is not None],
-            "els": els, "labels": Counter(r.get("confidence") for r in solo)}
+    return {"calls": calls, "fams": _table(os.path.join(out, "families.tsv")), "els": els,
+            "labels": Counter(r.get("confidence") for r in solo)}
 
 
 # ----------------------------------------------------------------------------------------------------- drawing
@@ -232,10 +216,6 @@ class Page:
         p, q = self.to_fig(a, *pa), self.to_fig(b, *pb)
         self.fig.add_artist(Line2D([p[0], q[0]], [p[1], q[1]], transform=self.fig.transFigure,
                                    color=kw.get("color", "#9A9A9A"), lw=kw.get("lw", 0.5), zorder=0))
-
-
-def _note(ax, text):
-    ax.text(0.5, 0.5, text, transform=ax.transAxes, ha="center", va="center", color="#555555", fontsize=7)
 
 
 def _bare(ax):
@@ -496,94 +476,6 @@ def draw_bases(ax, fa, lens, ex):
     return fl, k, gap
 
 
-def _rgb(m: np.ndarray) -> np.ndarray:
-    lut = np.array([[1, 1, 1], [0.92, 0.92, 0.92], [0xE6 / 255, 0x9F / 255, 0]], float)   # no data, different, same
-    img = lut[m.astype(int) + 1]
-    mid = np.full((m.shape[0], 3, 3), 0.62)
-    return np.concatenate([img[:, :FLANK], mid, img[:, FLANK:]], axis=1)
-
-
-XCOL = np.r_[np.arange(FLANK), np.arange(FLANK + 3, 2 * FLANK + 3)]
-
-
-def _rate(m: np.ndarray) -> np.ndarray:
-    ok = m >= 0
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(ok.sum(0) > 0, (m == 1).sum(0) / ok.sum(0), np.nan)
-
-
-def draw_matrix(pg, x, y, w_each, gap, h_map, h_prof, obs, ctl, el_m, ages, nums):
-    """Every solo-LTR as a row of flanking bases, the shifted control beside it, the match rate beneath."""
-    n = obs.shape[0]
-    a1 = pg.ax(x, y, w_each, h_map)
-    a2 = pg.ax(x + w_each + gap, y, w_each, h_map)
-    ap = pg.ax(x, y + h_map + 2.5, w_each, h_prof)
-    ext = (-0.5, 2 * FLANK + 3 - 0.5, max(n, 1) - 0.5, -0.5)
-    ticks = [0, 3, 7, FLANK + 3, FLANK + 7, 2 * FLANK + 2]
-    tlab = ["−8", "−5", "−1", "+1", "+5", "+8"]
-    for ax, m, head in ((a1, obs, "solo-LTRs"), (a2, ctl, f"right flank +{SHIFT} bp")):
-        if n:
-            ax.imshow(_rgb(m), aspect="auto", interpolation="antialiased", interpolation_stage="rgba", extent=ext)
-        else:
-            ax.set_xlim(ext[0], ext[1])
-            _note(ax, "none found")
-        ax.set_xticks(ticks, tlab)
-        ax.set_yticks([])
-        ax.tick_params(axis="x", labelsize=6, length=2)
-        for s in ("top", "right", "left"):
-            ax.spines[s].set_visible(False)
-        ax.text(FLANK + 1, 0.01, "LTR", transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=6,
-                color="white", rotation=90)
-        ax.set_title(head, fontsize=6.5, pad=3, color="#222222" if ax is a1 else "#555555")
-    a1.tick_params(axis="x", labelbottom=False)
-    # rows are sorted young to old; the ages at a few rows on the left
-    dated = int(np.sum(~np.isnan(ages))) if n else 0
-    if dated:
-        rows = sorted({0, dated // 2, dated - 1})
-        a1.set_yticks(rows, [f"{abs(ages[r]):.2f}" for r in rows])
-        a1.tick_params(axis="y", labelsize=6, length=2)
-        a1.spines["left"].set_visible(True)
-        if dated < n:
-            a1.plot([-1.2, -1.2], [dated - 0.5, n - 0.5], color="#555555", lw=0.8, clip_on=False)
-            a1.text(-1.7, (dated + n) / 2, "no age", ha="right", va="center", fontsize=6, color="#555555")
-            a1.set_xlim(ext[0], ext[1])
-    a1.set_ylabel(f"{n:,} solo-LTRs, young to old (age)", fontsize=6.5, labelpad=2)
-    # aggregate: share of rows whose base equals its partner, by position
-    xs = XCOL
-    lines = []
-    for m, col, ls, lab in ((obs, SOLO_C, "-", "solo-LTRs"), (el_m, INTACT_C, "-", "intact elements"),
-                            (ctl, NULL_C, "--", f"shifted +{SHIFT} bp")):
-        if m.shape[0]:
-            r = _rate(m)
-            ap.plot(xs[:FLANK], r[:FLANK], color=col, ls=ls, lw=1.1, marker="o", ms=1.8)
-            ap.plot(xs[FLANK:], r[FLANK:], color=col, ls=ls, lw=1.1, marker="o", ms=1.8)
-            lines.append((float(np.nanmean(r[FLANK - TSD:FLANK])), lab, col, ls))
-    ap.set_xlim(ext[0], ext[1])
-    ap.set_ylim(0, 1.02)
-    ap.set_yticks([0, 0.5, 1], ["0", "50", "100"])
-    ap.set_xticks(ticks, tlab)
-    ap.tick_params(labelsize=6)
-    ap.set_ylabel("same base as\npartner (%)", fontsize=6.5)
-    ap.set_xlabel("flanking base, from the LTR", fontsize=6.5, labelpad=1)
-    ap.axvspan(FLANK - 0.5, FLANK + 2.5, color="#E8E8E8", lw=0)
-    # a key right of the profile: a short straight line in each line's style, stacked in the order the lines take
-    # over the TSD, spread so the labels never touch
-    lines = [t for t in lines if t[0] == t[0]]
-    lines.sort(key=lambda t: -t[0])
-    ys, last = [], 1.25
-    for t in lines:
-        yy = min(max(t[0], 0.12), last - 0.17)
-        ys.append(yy)
-        last = yy
-    x0 = 2 * FLANK + 3
-    for (v, lab, col, ls), yy in zip(lines, ys):
-        ap.plot([x0, x0 + 1.6], [yy, yy], color=col, ls=ls, lw=1.1, clip_on=False)
-        ap.text(x0 + 2.1, yy, lab, fontsize=6, color=col, va="center", ha="left", clip_on=False)
-    if not lines:
-        _note(ap, "none found")
-    return a1, a2, ap
-
-
 def _prefix(names: list[str]) -> str:
     """The run's own prefix of family names (up to an underscore), when at least 90% of them carry it."""
     if not names:
@@ -598,197 +490,7 @@ def _short(name: str, pre: str) -> str:
     return name[len(pre):] if pre and name.startswith(pre) and len(name) > len(pre) else name
 
 
-def _jit(v, rng, k=0.07):
-    return v * 10 ** rng.uniform(-k, k, len(v))
-
-
-def draw_families(ax, fams, nums):
-    """One point per family: intact elements against solo-LTRs."""
-    rows = [(int(f["intact"] or 0), int(f["solo_high"] or 0) + int(f["solo_medium"] or 0), sup(f["class"]), f["family"])
-            for f in fams]
-    rows = [r for r in rows if r[0] or r[1]]
-    nums["families with intact elements or solo-LTRs"] = (len(rows), "families.tsv")
-    nums["families with at least one solo-LTR"] = (sum(r[1] > 0 for r in rows), "families.tsv")
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    if not rows:
-        _note(ax, "no families")
-        return
-    hi = max(max(r[0] for r in rows), max(r[1] for r in rows), 10)
-    top = 10 ** math.ceil(math.log10(hi) + 0.05)
-    zero = 0.45
-    ax.set_xlim(zero * 0.75, top)
-    ax.set_ylim(zero * 0.75, top)
-    rng = np.random.default_rng(1)
-    at = {}
-    for s in ("other", "Gypsy", "Copia"):
-        v = [r for r in rows if r[2] == s]
-        if not v:
-            continue
-        x = _jit(np.array([r[0] if r[0] else zero for r in v], float), rng)
-        y = _jit(np.array([r[1] if r[1] else zero for r in v], float), rng)
-        ax.scatter(x, y, s=5, color=HUE[s], alpha=0.55, lw=0, zorder=2)
-        at.update({r[3]: (a, b) for r, a, b in zip(v, x, y)})
-    ax.plot([1, top], [1, top], color="black", lw=0.6, zorder=1)
-    one = ax.text(top * 0.55, top * 0.82, "1:1", ha="right", va="bottom", fontsize=6)
-    dec = [10 ** k for k in range(0, int(round(math.log10(top))) + 1)]
-    for zeros, setter, line in ((any(r[0] == 0 for r in rows), ax.set_xticks, ax.axvline),
-                                (any(r[1] == 0 for r in rows), ax.set_yticks, ax.axhline)):
-        setter(([zero] if zeros else []) + dec, (["0"] if zeros else []) + [f"{t:,.0f}" for t in dec])
-        if zeros:
-            line(0.66, color="white", lw=2.5, zorder=1.5)
-    ax.minorticks_off()
-    ax.set_xlabel("intact elements per family", fontsize=6.5, labelpad=1)
-    ax.set_ylabel("solo-LTRs per family", fontsize=6.5, labelpad=1)
-    pre = _prefix([r[3] for r in rows])
-    big = [r for r in sorted(rows, key=lambda r: -r[1])[:3] if r[1] > 0]
-    k = _place_labels(ax, [(at[r[3]], _short(r[3], pre), HUE[r[2]]) for r in big], np.array(list(at.values())),
-                      [(1, 1), (top, top)], [one])
-    nums["families named in the families panel"] = (k, "families.tsv")
-    return pre
-
-
-def _place_labels(ax, items, points, line, texts):
-    """Put each label in free space near its point: not on a point, a label, the given line or text, and inside the
-    axes; a thin leader joins it to its point. A label with no free place is left out."""
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    fig = ax.figure
-    if not isinstance(fig.canvas, FigureCanvasAgg):
-        FigureCanvasAgg(fig)
-    r = fig.canvas.get_renderer()
-    px = fig.dpi / 72
-    P = ax.transData.transform(points) if len(points) else np.zeros((0, 2))
-    a, b = ax.transData.transform(line[0]), ax.transData.transform(line[1])
-    L = a + np.linspace(0, 1, 200)[:, None] * (b - a)
-    frame = ax.get_window_extent(r)
-    boxes = [t.get_window_extent(r) for t in texts]
-    k = 0
-    for (xy, lab, col) in items:
-        t = ax.text(0, 0, lab, fontsize=5.5)
-        w, h = (lambda e: (e.width, e.height))(t.get_window_extent(r))
-        t.remove()
-        p0 = ax.transData.transform(xy)
-        best = None
-        for rad in (5, 9, 14, 20, 27, 35):
-            for ang in range(0, 360, 20):
-                dx, dy = rad * px * math.cos(math.radians(ang)), rad * px * math.sin(math.radians(ang))
-                x0 = p0[0] + dx - (w if dx < 0 else 0)
-                y0 = p0[1] + dy - h / 2
-                x1, y1 = x0 + w, y0 + h
-                if x0 < frame.x0 + 2 or x1 > frame.x1 - 1 or y0 < frame.y0 + 2 or y1 > frame.y1:
-                    continue
-                pad = 1.5 * px
-                hit = lambda Q: np.any((Q[:, 0] > x0 - pad) & (Q[:, 0] < x1 + pad) & (Q[:, 1] > y0 - pad) &
-                                       (Q[:, 1] < y1 + pad)) if len(Q) else False
-                if hit(P) or hit(L) or any(not (x1 < e.x0 or x0 > e.x1 or y1 < e.y0 or y0 > e.y1) for e in boxes):
-                    continue
-                best = (dx, dy, x0, y0, x1, y1)
-                break
-            if best:
-                break
-        if not best:
-            continue
-        dx, dy, x0, y0, x1, y1 = best
-        ax.annotate(lab, xy=xy, xytext=(dx / px, dy / px), textcoords="offset points", fontsize=5.5, color=col,
-                    ha="right" if dx < 0 else "left", va="center",
-                    arrowprops=dict(arrowstyle="-", color=col, lw=0.4, shrinkA=0, shrinkB=1.5))
-        from matplotlib.transforms import Bbox
-        boxes.append(Bbox([[x0, y0], [x1, y1]]))
-        k += 1
-    return k
-
-
-def _ecdf(ax, v, col, lw, ls="-"):
-    v = np.sort(v)
-    ax.step(np.r_[0, v], np.r_[0, np.arange(1, len(v) + 1) / len(v)], where="post", color=col, lw=lw, ls=ls)
-
-
-def draw_ages(ax, calls, els, rng80, nums):
-    sa = np.array([c["age"] for c in calls if c["age"] is not None], float)
-    ia = np.array([e.k2p for e in els if e.k2p is not None], float)
-    if not len(sa) and not len(ia):
-        _note(ax, "no ages")
-        return
-    allv = np.r_[sa, ia]
-    xmax = float(np.percentile(allv, 99)) * 1.05 or 0.1
-    if len(ia):
-        _ecdf(ax, ia, INTACT_C, 1.2)
-    if len(sa):
-        _ecdf(ax, sa, SOLO_C, 1.2)
-    ax.set_xlim(0, xmax)
-    ax.set_ylim(0, 1.02)
-    ax.set_yticks([0, 0.5, 1], ["0", "50", "100"])
-    ax.set_xlabel("age, as LTR-pair divergence (K2P)", fontsize=6.5, labelpad=1)
-    ax.set_ylabel("cumulative share (%)", fontsize=6.5)
-    lab = []
-    if len(sa):
-        lab.append((float(np.median(sa)), f"solo-LTRs ({len(sa):,})", SOLO_C))
-    if len(ia):
-        lab.append((float(np.median(ia)), f"intact ({len(ia):,})", INTACT_C))
-    lab.sort()
-    for i, (m, t, col) in enumerate(lab):
-        ax.text(xmax * 0.98, 0.1 + 0.13 * (len(lab) - 1 - i), t, color=col, fontsize=6, ha="right", va="center")
-    if not len(sa):
-        ax.text(xmax * 0.97, 0.5, "no solo-LTR dated", fontsize=6, ha="right", color="#555555")
-    if len(sa) and rng80:
-        lo, mid, hi = rng80
-        m = float(np.median(sa))
-        a, b = m / hi, min(m / lo, xmax) if lo > 0 else xmax
-        ax.plot([a, b], [0.5, 0.5], color=SOLO_C, lw=2.2, alpha=0.35, solid_capstyle="butt", zorder=0)
-        ax.plot([a, a], [0.46, 0.54], color=SOLO_C, lw=0.7)
-        ax.plot([b, b], [0.46, 0.54], color=SOLO_C, lw=0.7)
-        if b + 0.4 * xmax < xmax:
-            ax.text(b + 0.02 * xmax, 0.5, "80% dating range", fontsize=6, va="center", ha="left", color=SOLO_C)
-        else:
-            ax.text(b, 0.45, "80% dating range", fontsize=6, va="top", ha="right", color=SOLO_C)
-
-
-def draw_check(ax, check, rng80):
-    if not check:
-        _note(ax, "too few intact elements\nto measure dating error")
-        ax.set_xticks([])
-        ax.set_yticks([])
-        return
-    v = np.array(check, float)
-    top = max(float(np.percentile(v[:, 0], 98)), float(np.percentile(v[:, 1], 98))) * 1.1 or 0.1
-    out = (v[:, 0] > top) | (v[:, 1] > top)
-    ax.scatter(v[~out, 0], v[~out, 1], s=4, color=INTACT_C, alpha=0.7, lw=0, zorder=2)
-    if out.any():
-        c = np.minimum(v[out], top)
-        ax.scatter(c[:, 0], c[:, 1], s=6, facecolors="none", edgecolors=INTACT_C, lw=0.5, zorder=2, clip_on=False)
-    ax.plot([0, top], [0, top], color="black", lw=0.6)
-    ax.text(top * 0.98, top * 0.86, "1:1", ha="right", va="top", fontsize=6)
-    if rng80:
-        lo, mid, hi = rng80
-        for r in (lo, hi):
-            ax.plot([0, top], [0, top * r], color=NULL_C, lw=0.6, ls="--")
-        ax.text(min(top / hi, top) * 0.94, top * 0.98, "80%", fontsize=6, color=NULL_C, ha="right", va="top")
-    ax.set_xlim(0, top)
-    ax.set_ylim(0, top)
-    ax.set_xlabel("own LTR pair (K2P)", fontsize=6.5, labelpad=1)
-    ax.set_ylabel("estimate, other LTR hidden", fontsize=6.5)
-    ax.set_aspect("equal", adjustable="box")
-    return int(out.sum())
-
-
-def _range(check):
-    """Median and 80% range of estimate / own pair, the way the run reports it."""
-    r = sorted(a / o for o, a in check if o and o > 0)
-    if len(r) < 10:
-        return None
-    q = lambda p: r[min(len(r) - 1, int(p * len(r)))]
-    return q(0.1), q(0.5), q(0.9)
-
-
 # ------------------------------------------------------------------------------------------------------ legend
-
-def _pc(k, n):
-    return "NA" if not n else f"{100 * k / n:.0f}%"
-
-
-def _n(k: int) -> str:
-    return ("no", "one", "two", "three")[k] if 0 <= k <= 3 else f"{k:,}"
-
 
 def legend_text(N: dict, ex, prefix) -> tuple[str, list[tuple[str, str]], str]:
     """The legend, written from the run's own numbers."""
@@ -822,43 +524,6 @@ def legend_text(N: dict, ex, prefix) -> tuple[str, list[tuple[str, str]], str]:
         P.append(("D", "Both ends of that solo-LTR, base by base, under the two outer ends of its relative. Each copy "
                        "sits inside its own TSD (orange), and the flanks differ because the two inserted at different "
                        "places. Gray bars join identical LTR bases."))
-    L = "CDEFGH"[2 if ex else 0:]
-    e_ = (f"Every solo-LTR as one row, youngest at the top, with eight bases of flank on each side. A base is orange "
-          f"when it matches its partner on the other side of the LTR, so a TSD shows as the five orange columns next "
-          f"to the LTR. Beside it, the same rows with the right flank taken {SHIFT} bp further on, which leaves only "
-          f"chance matches. Beneath, the share of matches at each position.")
-    P.append((L[0], e_))
-    f_ = "Each family as one point, intact elements against solo-LTRs, with the 1:1 line."
-    if g("families with at least one solo-LTR"):
-        k = N.get("families named in the families panel", (0,))[0]
-        f_ += (f" {g('families with at least one solo-LTR'):,} of {g('families with intact elements or solo-LTRs'):,} "
-               f"families have a solo-LTR" + (f", and the {_n(k)} with the most are named." if k > 1 else
-                                               ", and the one with the most is named." if k == 1 else "."))
-        f_ += " Points are spread slightly so equal counts stay visible."
-    P.append((L[1], f_))
-    g_ = ("Ages of solo-LTRs and intact elements on one scale, the divergence between the two LTRs of an intact "
-          "element of the same age (not years).")
-    if "median solo-LTR age" in N and "median intact LTR-pair divergence" in N:
-        g_ += (f" Median {g('median solo-LTR age'):.3f} for solo-LTRs and {g('median intact LTR-pair divergence'):.3f} "
-               f"for intact elements.")
-    if "dating range 80% low" in N and "median solo-LTR age" in N:
-        g_ += " The bar spans the dating error measured in H around the median solo-LTR."
-    P.append((L[2], g_))
-    if "dating range 80% low" in N:
-        h_ = (f"The dating tested on {g('elements in the dating check'):,} intact elements, each dated from one LTR "
-              f"with its partner hidden and compared with the divergence of its own two LTRs. The estimate is "
-              f"{g('dating ratio, median'):.2f} times the true value at the median, and within "
-              f"{g('dating range 80% low'):.2f} to {g('dating range 80% high'):.2f} times for 80% of elements (dashed).")
-    elif "elements in the dating check" in N:
-        h_ = (f"The dating tested on {g('elements in the dating check'):,} intact elements, each dated from one LTR with "
-              f"its partner hidden and compared with the divergence of its own two LTRs, too few to give a range.")
-    else:
-        h_ = "Too few intact elements were available to measure how well a single LTR can be dated."
-    if "dating check elements beyond the axes (drawn on the edge)" in N:
-        k = g("dating check elements beyond the axes (drawn on the edge)")
-        h_ += (" The open circle on the edge is the element beyond the axes." if k == 1 else
-               f" Open circles on the edge are the {k:,} elements beyond the axes.")
-    P.append((L[3], h_))
     note = (f"Drawn are the solo-LTRs called with high or medium confidence. {g('low-confidence candidates (not drawn)'):,} "
             f"weaker candidates are left out, and {g('copies of a solo-LTR (drawn once)'):,} copies of a solo-LTR, made "
             f"when the DNA around it was duplicated, are drawn once.")
@@ -949,7 +614,7 @@ def figure(out: str, genome: str, ltr: str) -> None:
 
 def _figure(out: str, genome: str, ltr: str) -> None:
     D = load(out, genome, ltr)
-    calls, els, fams, check = D["calls"], D["els"], D["fams"], D["check"]
+    calls, els, fams = D["calls"], D["els"], D["fams"]
     fa = open_fasta(genome)
     lens = dict(zip(fa.references, fa.lengths))
     calls.sort(key=lambda c: (c["age"] is None, c["age"] if c["age"] is not None else 0, c["chrom"], c["start"]))
@@ -962,9 +627,9 @@ def _figure(out: str, genome: str, ltr: str) -> None:
     N["copies of a solo-LTR (drawn once)"] = (D["labels"].get("copy", 0), "solo.tsv")
     N["intact elements"] = (len(els), "--ltr elements")
     # TSD evidence
-    obs, ctl, has, has_ctl = flank_rows(fa, lens, [(c["chrom"], c["start"], c["end"]) for c in calls])
+    has, has_ctl = tsd_found(fa, lens, [(c["chrom"], c["start"], c["end"]) for c in calls])
     el_sites = [(e.chrom, e.start, e.end) for e in els if e.chrom in lens]
-    el_m, _, el_has, _ = flank_rows(fa, lens, el_sites)
+    el_has, _ = tsd_found(fa, lens, el_sites)
     k = sum(c["tsd"] != "." for c in calls)
     if n:
         lo, hi = _ci(k, n)
@@ -979,8 +644,6 @@ def _figure(out: str, genome: str, ltr: str) -> None:
         N["shifted control with a TSD, 95% interval (%)"] = (f"{100 * lo:.1f}-{100 * hi:.1f}", "same")
         if kc:
             N["TSD share, solo-LTRs over shifted control (fold)"] = ((k / n) / (kc / n), "solo.tsv; genome")
-        tsd_col = obs[:, FLANK - TSD:FLANK]
-        N["exact 5-bp TSD at the called ends (%)"] = (100 * float(np.mean(np.all(tsd_col == 1, axis=1))), "genome at solo.tsv ends")
     if len(el_sites):
         ki = int(el_has.sum())
         lo, hi = _ci(ki, len(el_sites))
@@ -988,39 +651,6 @@ def _figure(out: str, genome: str, ltr: str) -> None:
         N["intact elements with a TSD, 95% interval (%)"] = (f"{100 * lo:.1f}-{100 * hi:.1f}", "same")
     else:
         N["intact elements with a TSD (%)"] = (float("nan"), "no intact elements")
-    for nm, m in (("solo-LTRs", obs), ("shifted control", ctl), ("intact elements", el_m)):
-        if m.shape[0]:
-            r = _rate(m)
-            for j, lab in enumerate([f"-{FLANK - i}" for i in range(FLANK)] + [f"+{i + 1}" for i in range(FLANK)]):
-                N[f"same base as partner, {nm}, position {lab} (%)"] = (round(100 * float(r[j]), 1), "genome")
-    # ages and the dating check
-    sa = [c["age"] for c in calls if c["age"] is not None]
-    ia = [e.k2p for e in els if e.k2p is not None]
-    N["solo-LTRs dated"] = (len(sa), "solo.tsv age column")
-    if sa:
-        N["median solo-LTR age"] = (float(np.median(sa)), "solo.tsv age column")
-    if ia:
-        N["median intact LTR-pair divergence"] = (float(np.median(ia)), "--ltr element k2p")
-        N["intact elements with an LTR-pair divergence"] = (len(ia), "--ltr element k2p")
-    rng80 = _range(check)
-    if check:
-        N["elements in the dating check"] = (len(check), "dating_check.tsv")
-    if rng80:
-        N["dating ratio, median"] = (rng80[1], "dating_check.tsv")
-        N["dating range 80% low"] = (rng80[0], "dating_check.tsv")
-        N["dating range 80% high"] = (rng80[2], "dating_check.tsv")
-        N["dating check within 2-fold (%)"] = (100 * float(np.mean([0.5 <= a / o <= 2 for o, a in check if o > 0])),
-                                               "dating_check.tsv")
-    # families
-    rows = [(int(f["intact"] or 0), int(f["solo_high"] or 0) + int(f["solo_medium"] or 0)) for f in fams]
-    both = [s / i for i, s in rows if i and s]
-    if both:
-        N["solo-to-intact ratio, median over families with both"] = (float(np.median(both)), "families.tsv")
-        N["families with more solo-LTRs than intact elements"] = (sum(s > i for i, s in rows), "families.tsv")
-    for f in sorted(fams, key=lambda f: -(int(f["solo_high"] or 0) + int(f["solo_medium"] or 0)))[:3]:
-        s = int(f["solo_high"] or 0) + int(f["solo_medium"] or 0)
-        if s:
-            N[f"family {f['family']}: solo-LTRs / intact"] = (f"{s}/{f['intact']}", "families.tsv")
     ex = pick_example(fa, lens, calls, fams, els) if n else None
     if ex:
         c, e = ex["call"], ex["rel"]
@@ -1036,10 +666,10 @@ def _figure(out: str, genome: str, ltr: str) -> None:
     hue_sup = ex["call"]["sup"] if ex else "other"
 
     # ------------------------------------------------------------------ layout (mm from the top left)
-    top_h, ex_h, bp_h, low_h = 42, 21, 14, 134
-    H = 2 + top_h + 6 + (ex_h + 6 + bp_h + 5 if ex else 0) + low_h + 2
+    top_h, ex_h, bp_h = 51, 21, 14
+    H = 2 + top_h + (6 + ex_h + 6 + bp_h if ex else 0) + 2
     pg = Page(H)
-    letters = iter("ABCDEFGH")
+    letters = iter("ABCD")
     y = 2
     aA = pg.ax(4, y + 4, 36, top_h - 4)
     draw_schematic(aA, HUE[hue_sup], LIGHT[hue_sup])
@@ -1047,8 +677,8 @@ def _figure(out: str, genome: str, ltr: str) -> None:
     aB = pg.ax(58, y + 4, 94, top_h - 4)
     mark = draw_genome(aB, lens, calls, els, ex, N)
     pg.letter(next(letters), 46, y)
-    y += top_h + 6
     if ex:
+        y += top_h + 6
         aC = pg.ax(38, y, 140, ex_h)
         sl, ybot = draw_example(aC, fa, lens, ex, calls, els, N)
         pg.letter(next(letters), 0, y - 2)
@@ -1063,26 +693,9 @@ def _figure(out: str, genome: str, ltr: str) -> None:
         pg.letter(next(letters), 0, y - 3)
         pg.connect(aC, (sl[0], ybot + 0.17), aD, (fl - TSD - 0.5, -0.9))
         pg.connect(aC, (sl[1], ybot + 0.17), aD, (fl + 2 * k_ + gap + TSD - 0.5, -0.9))
-        y += bp_h + 5
-    hp = 22
-    draw_matrix(pg, 16, y + 4, 36, 7, low_h - hp - 15, hp, obs, ctl, el_m,
-                np.array([c["age"] if c["age"] is not None else np.nan for c in calls], float), N)
-    pg.letter(next(letters), 0, y)
-    w3, h3, g3 = 50, 32, 11
-    aF = pg.ax(126, y + 4, w3, h3 + 2)
-    prefix = draw_families(aF, fams, N) or ""
-    pg.letter(next(letters), 110, y)
-    aG = pg.ax(126, y + 4 + h3 + 2 + g3, w3, h3)
-    draw_ages(aG, calls, els, rng80, N)
-    pg.letter(next(letters), 110, y + h3 + 2 + g3)
-    aH = pg.ax(126, y + 4 + 2 * (h3 + g3) + 2, w3, h3)
-    beyond = draw_check(aH, check, rng80)
-    if beyond:
-        N["dating check elements beyond the axes (drawn on the edge)"] = (beyond, "dating_check.tsv")
-    pg.letter(next(letters), 110, y + 2 * (h3 + g3) + 2)
 
     # ---------------------------------------------------------------------------------- legend, files
-    head, paras, note = legend_text(N, ex, prefix)
+    head, paras, note = legend_text(N, ex, _prefix([f["family"] for f in fams]))
     prov = (f"Analysis: {socket.gethostname()}:{os.path.abspath(out)} · Script: ltr_solo {__version__} "
             f"(ltr_solo/plot.py) · {datetime.date.today().isoformat()}")
     leg = legend_page(head, paras, note, prov)
