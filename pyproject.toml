@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ltr-solo"
+description = "Find, date and classify solo-LTRs in genome assemblies"
+dynamic = ["version"]
+requires-python = ">=3.10"
+license = "GPL-3.0-or-later"
+authors = [{ name = "Chris Benson" }]
+dependencies = ["numpy", "pysam", "edlib", "matplotlib"]
+
+[project.scripts]
+ltr_solo = "ltr_solo.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "ltr_solo.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

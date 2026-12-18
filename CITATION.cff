@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use LTR_solo, please cite it as below."
+title: "LTR_solo: find, date and classify solo-LTRs"
+abstract: >-
+  LTR_solo finds the solo-LTRs of a genome from its intact LTR
+  retrotransposons, gives each one a family, an age and a confidence, and
+  does not need a target-site duplication to call one.
+type: software
+authors:
+  - family-names: Benson
+    given-names: Chris
+repository-code: "https://github.com/cwb14/LTR_solo"
+license: GPL-3.0-or-later
+version: 1.0.0
+keywords:
+  - bioinformatics
+  - genomics
+  - transposable elements
+  - LTR retrotransposon
+  - solo-LTR

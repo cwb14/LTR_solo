@@ -1,0 +1,14 @@
+name: ltr_solo
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - pip
+  - numpy
+  - pysam
+  - python-edlib
+  - blast>=2.16
+  - mmseqs2
+  - matplotlib-base
+  - pytest
