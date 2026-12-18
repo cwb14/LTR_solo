@@ -83,16 +83,6 @@ Every column is explained in [docs/outputs.md](docs/outputs.md), the method in [
 
 Most wrong calls are complete LTRs of elements that lost their other parts by deletion rather than by LTR recombination. From one genome alone the two cannot be told apart.
 
-**Against [soloLTRseeker](https://github.com/estpr/soloLTRseeker)** (default settings, same inputs; two simulated genomes, which were also used while building LTR_solo, and rice with 802 planted solo-LTRs):
-
-| | Precision (simulated) | Recall (simulated) | Recall (planted rice) |
-|---|---|---|---|
-| soloLTRseeker | 0.97, 0.99 | 0.50, 0.54 | 0.42 |
-| LTR_solo, high | 0.98, 0.98 | 0.71, 0.74 | 0.58 |
-| LTR_solo, high + medium | 0.93, 0.92 | 0.88, 0.89 | 0.62 |
-
-soloLTRseeker requires a TSD. That is why it finds fewer, and also why it called fewer of the decoys planted in rice (truncated elements and partial LTRs): 8 of 609, against 62 of 609 for LTR_solo at high confidence.
-
 **A real genome with a known answer.** Solo-LTRs of *Oryza longiglumis* can be proven where the sister species *O. ridleyi* still has the intact element at the same site. Of 581 such solo-LTRs with a TSD, LTR_solo called 55% (64% counting calls whose ends differ). Of 16,875 elements that are intact in both species, 2.5% had one of their LTRs called as a solo-LTR (0.8% where the input annotation knew the element).
 
 **Ages.** In the built-in test (one LTR of an intact element dated with its partner hidden) the median estimate was 0.93 to 0.99 of the true value in simulations, 1.15 in rice, 1.18 in *Arabidopsis*, 0.69 in *O. longiglumis* and 0.62 in zebra finch. Between 87% and 91% of estimates were within 2-fold in simulations, 67% in rice, 70% in *Arabidopsis*, 73% in *O. longiglumis* and 45% in zebra finch. Read single ages as rough, and age distributions as informative. Each run reports its own numbers.

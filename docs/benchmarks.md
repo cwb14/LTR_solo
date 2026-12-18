@@ -33,22 +33,12 @@ What the wrong high + medium calls are (k0b): 556 complete LTRs inside element f
 python benchmarks/score_printe.py <out>/solo.tsv <simulation>/truth/elements.tsv [--exclude chr6]
 ```
 
-soloLTRseeker (default settings) on the two development genomes, scored the same way:
-
-| Genome | Tool | Calls | Precision | Recall |
-|---|---|---|---|---|
-| k0 | soloLTRseeker | 5,463 | 0.974 | 0.496 |
-| k0 | LTR_solo, high | 7,756 | 0.981 | 0.709 |
-| k2 | soloLTRseeker | 8,281 | 0.985 | 0.537 |
-| k2 | LTR_solo, high | 11,415 | 0.983 | 0.738 |
-
 ## 2. Rice with planted solo-LTRs
 
 802 intact elements of rice (Nipponbare) that carry protein domains were rewritten in place as solo-LTRs, with the crossover at a random point of their own two LTRs, and removed from the annotation. Another 405 were turned into truncated elements (one LTR and part of the internal region) and 204 into partial LTRs (50 to 90% of one LTR). The rest of the genome is untouched, so precision cannot be scored here, only recall and the decoys.
 
 | | Calls | Recall, all 802 | Recall, well-bounded source LTRs (475) | Truncated decoys called | Partial decoys called |
 |---|---|---|---|---|---|
-| soloLTRseeker | 4,176 | 0.416 | 0.592 | 8 / 405 | 0 / 204 |
 | LTR_solo, high | 8,185 | 0.582 | 0.783 | 33 / 405 | 29 / 204 |
 | LTR_solo, high + medium | 13,021 | 0.623 | 0.846 | 41 / 405 | 34 / 204 |
 
@@ -95,8 +85,7 @@ Young elements tend to be read too old and old ones too young. Real genomes are 
 | Rice | 386 Mb | 6,379 | 14,071 | 5 min 25 s (7 min 55 s on 16 threads) | 0.42 GB |
 | Zebra finch | 1.14 Gb | 5,370 | 27,073 | 7 min 46 s | 0.62 GB |
 | *Oryza longiglumis* | 1.15 Gb | 28,930 | 41,297 | 53 min on 48 threads | 3.7 GB |
-| soloLTRseeker on simulated k0 (8 threads) | 374 Mb | 19,695 | 5,463 | 22 min | 1.8 GB |
-| LTR_solo on simulated k0 | 374 Mb | 19,695 | 10,134 | 5 min 14 s | 0.27 GB |
+| Simulated k0 | 374 Mb | 19,695 | 10,134 | 5 min 14 s | 0.27 GB |
 
 Run time grows with genome size times library size. Maize was not completed: chromosome 1 (308 Mb, library of 23,321 LTRs) was 40% searched after 24 minutes on 80 threads.
 
