@@ -60,3 +60,12 @@ def test_a_row_that_cannot_be_read_is_skipped_not_fatal(tmp_path):
     p.write_text("#seq_id\tltr5_len\tltr3_len\nchr1:9001-9900\tNA\t410\n")
     with pytest.raises(InputError, match="could be read"):
         read_peel(str(tmp_path / "x"))
+
+
+def test_the_order_of_the_rows_does_not_matter(tmp_path):
+    rows = ["chr2:101-5100#LTR/Gypsy/Tekay\t400\t410", "chr1:9001-19000#LTR/Copia/Ale\t300\t300", "chr1:101-5100#LTR/Gypsy/Tekay\t400\t410"]
+    out = []
+    for order in (rows, rows[::-1]):
+        (tmp_path / "x_depth0_clean_ltr.tsv").write_text("#seq_id\tltr5_len\tltr3_len\n" + "\n".join(order) + "\n")
+        out.append(read_elements(str(tmp_path / "x")))
+    assert out[0] == out[1] and [(e.chrom, e.start) for e in out[0]] == [("chr1", 100), ("chr1", 9000), ("chr2", 100)]

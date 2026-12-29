@@ -19,7 +19,7 @@ def pytest_sessionstart(session):
         raise pytest.UsageError("blastn and mmseqs must be installed on CI")
 
 
-def make_toy(d, solos=12, family=True, lower=False, bgzip=False):
+def make_toy(d, solos=36, family=True, lower=False, bgzip=False):
     """Three families x 6 intact elements, a third without a TSD; `solos` solo-LTRs (the first four without a TSD);
     4 truncated copies (LTR + internal, no second LTR); 4 half LTRs. Returns paths and the truth, 0-based half-open."""
     rng = random.Random(11)

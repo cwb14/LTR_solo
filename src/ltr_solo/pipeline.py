@@ -12,10 +12,10 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import astuple, dataclass
 
 from . import __version__
-from .evidence import Hit, Locus, find_tsd, judge, regions
+from .evidence import Hit, Locus, best_offset, calibrate, find_tsd, judge, regions
 from .io import Element, InputError, open_fasta, read_elements, revcomp
-from .library import Rep, build, cluster
-from .model import fit, yardstick
+from .library import Rep, build, cluster_flanks
+from .model import RESAMPLES, fit, yardstick
 from .search import blocks, engine, search
 
 log = logging.getLogger("ltr_solo")
@@ -38,6 +38,8 @@ class Result:
     elements: list[Element]
     intact_tsd: list            # (k2p, TSD mismatches) of the intact elements used as the yardstick
     averages: dict
+    tier: list[str]             # of each call: high, medium, low
+    moved: dict                 # library LTR: (bp its 5' end, its 3' end were moved out to where the insertions' TSDs are)
 
 
 def fam(r: Rep) -> str:
@@ -67,6 +69,17 @@ def _init(genome: str, query: str) -> None:
     with open(query) as fh:
         _W["lib"] = {n[1:].strip(): s.strip() for n, s in zip(fh, fh)}
     _W["fa"] = open_fasta(genome)
+
+
+def _offset(job) -> tuple[int, int] | None:
+    copies, reach, slop = job
+    return best_offset(copies, _W["fa"], reach, slop)
+
+
+def _set_ends(loci: list[Locus], fa, genome: str, query: str, reps: dict[str, Rep], threads: int) -> dict[str, tuple[int, int]]:
+    """calibrate() on `threads` processes."""
+    with ProcessPoolExecutor(threads, initializer=_init, initargs=(genome, query)) as ex:
+        return calibrate(loci, fa, {i: len(r.seq) for i, r in reps.items()}, each=lambda jobs: ex.map(_offset, jobs))
 
 
 def _judge(job) -> list[Locus]:
@@ -113,7 +126,7 @@ def events(calls: list[Locus], family: list[str], fetch, work: str, mmseqs_dir: 
             s = fetch(x.chrom, max(0, x.start - EVENT_FLANK), x.start) + fetch(x.chrom, x.end, x.end + EVENT_FLANK)
             fo.write(f">{i}\n{(revcomp(s) if x.strand == '-' else s).upper() or 'N'}\n")
     out = [-1] * len(calls)
-    groups = sorted(sorted(map(int, g)) for g in cluster(path, f"{work}/flanks", EVENT_ID, mmseqs_dir, threads))
+    groups = sorted(sorted(map(int, g)) for g in cluster_flanks(path, f"{work}/flanks", EVENT_ID, mmseqs_dir, threads))
     n = 0
     for g in groups:
         seen: dict[str, int] = {}
@@ -128,14 +141,14 @@ def events(calls: list[Locus], family: list[str], fetch, work: str, mmseqs_dir: 
     return out
 
 
-def rate(calls: list[Locus], event: list[int], reps: dict[str, Rep], intact) -> tuple:
-    """Probability per call; age of a call for the TSD yardstick is its divergence from the family consensus."""
+def rate(calls: list[Locus], event: list[int], reps: dict[str, Rep], intact, resamples: int = RESAMPLES) -> tuple:
+    """Probability and tier per call; age of a call for the TSD yardstick is its divergence from the family consensus."""
     ys = yardstick(intact, [x.tsd_chance for x in calls])
     first: dict[int, int] = {}
     for i, e in enumerate(event):
         first.setdefault(e, i)
     return fit([fam(reps[x.rep]) for x in calls], [not unknown(reps[x.rep]) for x in calls],
-               [1 - x.ident for x in calls], [x.tsd_mm for x in calls], ys, sorted(first.values()))
+               [1 - x.ident for x in calls], [x.tsd_mm for x in calls], ys, sorted(first.values()), resamples)
 
 
 class _Window:
@@ -205,10 +218,12 @@ def run(genome: str, ltr: str, work: str, threads: int) -> Result:
         for k, ns in enumerate(bl):
             loci += _cached(work, f"block{k}.{key}", lambda: _block(ex, eng, fa, ns, by, work, f"b{k}", bp, threads))
             log.info("searched %d of %d blocks", k + 1, len(bl))
+    moved = _set_ends(loci, fa, genome, f"{work}/query.fa", reps, threads)
+    log.info("ends of %d library LTRs set by the target-site duplications of their insertions", len(moved))
     calls = candidates(loci)
     event = events(calls, [fam(reps[x.rep]) for x in calls], fa.fetch, work, os.path.dirname(mm), threads)
-    prob, families, avg = rate(calls, event, reps, intact)
-    return Result(loci, calls, [float(p) for p in prob], event, reps, families, dropped, elements, intact, avg)
+    prob, families, avg, tiers = rate(calls, event, reps, intact)
+    return Result(loci, calls, [float(p) for p in prob], event, reps, families, dropped, elements, intact, avg, tiers, moved)
 
 
 def _block(ex, eng, fa, ns, by, work, tag, bp, threads) -> list[Locus]:
@@ -237,9 +252,10 @@ def _audition(eng, genome, fa, names, bp, by, reps, intact, work, threads) -> di
         jobs += _jobs(c, h[n], e[n], by[c])
     with ProcessPoolExecutor(threads, initializer=_init, initargs=(genome, f"{work}/all.fa")) as ex:
         loci = [x for v in ex.map(_judge, jobs) for x in v]
+    _set_ends(loci, fa, genome, f"{work}/all.fa", reps, threads)
     calls = candidates(loci)
     ev = events(calls, [fam(reps[x.rep]) for x in calls], fa.fetch, work, os.path.dirname(shutil.which("mmseqs")), threads)
-    _, fams, _ = rate(calls, ev, reps, intact)
+    _, fams, _, _ = rate(calls, ev, reps, intact, 0)
     return {f: (n, s) for f, (n, s) in fams.items() if n >= DROP_N and s < DROP_SHARE}
 
 

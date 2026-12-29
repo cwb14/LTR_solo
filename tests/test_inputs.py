@@ -22,7 +22,7 @@ def test_same_solos_whatever_the_form_of_the_input(tmp_path, how):
     assert main(["--genome", t["genome"], "--ltr", t["ltr"], "-o", str(tmp_path / "o"), "-t", "4"]) == 0
     calls = kept(tmp_path / "o")
     solos = [x for x in t["truth"] if x[2] == "solo"]
-    assert len(calls) == 12
+    assert len(calls) == 36
     assert all(abs(int(r["start"]) - 1 - a) <= 2 and abs(int(r["end"]) - b) <= 2 for (a, b, _, _), r in zip(solos, calls))
 
 
@@ -56,7 +56,7 @@ def test_families_are_counted_without_family_names(tmp_path):
     assert main(["--genome", t["genome"], "--ltr", t["ltr"], "-o", str(tmp_path / "o"), "-t", "4"]) == 0
     f = families(tmp_path / "o")
     assert sum(int(r["intact"]) for r in f) == 18 and all(int(r["intact"]) == 6 for r in f)
-    assert sum(int(r["solo_high"]) + int(r["solo_medium"]) for r in f) == 12
+    assert sum(int(r["solo_high"]) + int(r["solo_medium"]) for r in f) == 36
 
 
 def test_a_changed_annotation_is_not_answered_from_the_cache(tmp_path):
@@ -75,5 +75,5 @@ def test_the_sample_search_of_large_genomes_runs_and_keeps_real_families(tmp_pat
     monkeypatch.setattr(pl, "SAMPLE_WIN", 5_000)            # with windows small enough to fall inside it
     t = make_toy(tmp_path)
     assert main(["--genome", t["genome"], "--ltr", t["ltr"], "-o", str(tmp_path / "o"), "-t", "4"]) == 0
-    assert len(kept(tmp_path / "o")) == 12
+    assert len(kept(tmp_path / "o")) == 36
     assert any(f.startswith("audition.") for f in os.listdir(tmp_path / "o" / "work"))

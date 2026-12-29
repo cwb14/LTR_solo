@@ -163,7 +163,8 @@ def read_gff3(path: str) -> list[Element]:
 
 
 def read_elements(arg: str) -> list[Element]:
-    """Intact elements from --ltr: a GFF3 file, or an LTR_peel output prefix."""
+    """Intact elements from --ltr: a GFF3 file, or an LTR_peel output prefix. Sorted by position, so that the order of
+    the rows in the annotation cannot change the result."""
     gff = re.search(r"\.gff3?(\.gz)?$", arg, re.I)
     if gff and not os.path.isfile(arg) and not peel_tables(arg):
         raise InputError(f"annotation not found: {arg}")
@@ -171,8 +172,9 @@ def read_elements(arg: str) -> list[Element]:
         els = read_gff3(arg)
         if not els:
             raise InputError(f"{arg}: no LTR retrotransposon with two long_terminal_repeat features")
-        return els
-    return read_peel(arg)
+    else:
+        els = read_peel(arg)
+    return sorted(els, key=lambda e: (e.chrom, e.start, e.end, e.l5, e.l3, e.strand, e.family, e.cls))
 
 
 def _num(x: str | None) -> float | None:

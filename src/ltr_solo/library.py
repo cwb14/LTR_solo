@@ -242,6 +242,32 @@ def cluster(fasta: str, out: str, ident: float, bin_dir: str, threads: int) -> l
     return list(clu.values())
 
 
+def cluster_flanks(fasta: str, out: str, ident: float, bin_dir: str, threads: int) -> list[list[str]]:
+    """Clusters of short records that already share one orientation. easy-cluster starts with a k-mer step that can give
+    other clusters each time it is run on the same file; its later steps do not, and are run here by themselves."""
+    tmp = out + ".mm"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    db, n = f"{tmp}/db", ["--threads", str(threads), "-v", "1"]
+    for cmd in (["createdb", fasta, db, "--dbtype", "2", "--shuffle", "0", "-v", "1"],
+                ["prefilter", db, db, f"{tmp}/pre", "-k", "11", "-s", "7.5", "-c", str(SUB_COV), "--cov-mode", "0",
+                 "--exact-kmer-matching", "1", "--max-seqs", "300", *n],
+                ["align", db, db, f"{tmp}/pre", f"{tmp}/aln", "--min-seq-id", str(ident), "-c", str(SUB_COV), "--cov-mode", "0",
+                 "--alignment-mode", "3", *n],
+                ["clust", db, f"{tmp}/aln", f"{tmp}/clu", *n],
+                ["createtsv", db, db, f"{tmp}/clu", f"{tmp}/clu.tsv", *n]):
+        r = subprocess.run([os.path.join(bin_dir, "mmseqs"), *cmd], capture_output=True, text=True)
+        if r.returncode:
+            raise InputError(f"mmseqs {cmd[0]} failed: " + (r.stderr or r.stdout).strip()[-300:])
+    clu = defaultdict(list)
+    with open(f"{tmp}/clu.tsv") as fh:
+        for line in fh:
+            a, b = line.split()
+            clu[a].append(b)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return list(clu.values())
+
+
 def is_array(seq: str) -> bool:
     """A tandem array (satellite) annotated as an LTR: most of its 11-base words are repeats of one another."""
     n = len(seq) - 10

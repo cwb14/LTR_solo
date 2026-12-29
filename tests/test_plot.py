@@ -32,7 +32,7 @@ def test_figure_on_a_run(toy, tmp_path):
     n = check_files(out)
     with open(out / "solo.tsv") as fh:
         called = sum(r["confidence"] in ("high", "medium") for r in csv.DictReader(fh, delimiter="\t"))
-    assert int(n["solo-LTRs called (high and medium confidence)"]) == called == 12
+    assert int(n["solo-LTRs called (high and medium confidence)"]) == called == 36
     assert float(n["solo-LTRs with a TSD, recomputed from the genome (%)"]) == pytest.approx(
         float(n["solo-LTRs with a TSD (%)"]))                                     # the figure's rule is the run's rule
     assert "example solo-LTR" in n

@@ -1,33 +1,33 @@
 # Benchmarks
 
-All runs used the defaults and 32 threads on a shared 256-core server, unless a table says otherwise. The scorers are in `benchmarks/`.
+All runs used the defaults on a shared 256-core server, with 16 or 32 threads (the result does not depend on the number). The scorers are in `benchmarks/`.
 
 ## 1. Simulated genomes (PrinTE)
 
-Six genomes of 360 to 380 Mb simulated with [PrinTE](https://github.com/cwb14/PrinTE), each with about 20,000 intact elements annotated by LTR_peel. Every insertion, deletion and solo-LTR is recorded. Two genomes (`k0`, `k2`) were used while building the tool. The other four were scored once, on the final code.
+Six genomes of 360 to 380 Mb simulated with [PrinTE](https://github.com/cwb14/PrinTE), each with about 20,000 intact elements annotated by LTR_peel. Every insertion, deletion and solo-LTR is recorded. Two genomes (`k0`, `k2`) were used while building the tool. No rule was chosen on the other four.
 
 A call is right when it overlaps a true solo-LTR by at least 90% in both directions. One row per insertion: copies of a solo-LTR in duplicated DNA are not counted again. "Stated" is the share of real calls the tool itself reported for that level.
 
 | Genome | Used in development | Level | Calls | Precision | Stated | Recall |
 |---|---|---|---|---|---|---|
-| k0 | yes | high | 7,756 | 0.981 | 0.988 | 0.709 |
-| | | high + medium | 10,134 | 0.932 | 0.938 | 0.879 |
-| k2 | yes | high | 11,415 | 0.983 | 0.990 | 0.738 |
-| | | high + medium | 14,667 | 0.920 | 0.936 | 0.887 |
-| k0b | no | high | 8,194 | 0.976 | 0.987 | 0.744 |
-| | | high + medium | 10,781 | 0.911 | 0.934 | 0.914 |
-| k0c | no | high | 8,746 | 0.963 | 0.985 | 0.787 |
-| | | high + medium | 10,749 | 0.905 | 0.946 | 0.909 |
-| s50 | no | high | 3,575 | 0.978 | 0.988 | 0.660 |
-| | | high + medium | 5,209 | 0.888 | 0.899 | 0.873 |
-| L1 | no | high | 3,070 | 0.983 | 0.994 | 0.496 |
-| | | high + medium | 5,590 | 0.877 | 0.852 | 0.805 |
+| k0 | yes | high | 8,021 | 0.986 | 0.995 | 0.737 |
+| | | high + medium | 10,776 | 0.931 | 0.962 | 0.935 |
+| k2 | yes | high | 11,561 | 0.991 | 0.996 | 0.753 |
+| | | high + medium | 14,956 | 0.933 | 0.961 | 0.917 |
+| k0b | no | high | 7,588 | 0.988 | 0.995 | 0.698 |
+| | | high + medium | 10,696 | 0.920 | 0.957 | 0.916 |
+| k0c | no | high | 8,177 | 0.976 | 0.995 | 0.745 |
+| | | high + medium | 10,778 | 0.919 | 0.968 | 0.924 |
+| s50 | no | high | 3,389 | 0.985 | 0.994 | 0.630 |
+| | | high + medium | 4,868 | 0.914 | 0.937 | 0.840 |
+| L1 | no | high | 3,013 | 0.988 | 0.996 | 0.489 |
+| | | high + medium | 4,721 | 0.916 | 0.909 | 0.710 |
 
 In `s50` only half of the removed elements leave a solo-LTR, and in `L1` long LTRs recombine more often. One chromosome of each (chr6, chr2) is left out because the simulator's records and sequence disagree there.
 
-The medium level alone is 0.65 to 0.75 precise in the held-out genomes (stated 0.68 to 0.77). The low level is 0.29 to 0.61 precise (stated 0.21 to 0.25), so the tool understates it.
+The medium level alone is 0.74 to 0.79 precise in the four genomes not used in development (stated 0.76 to 0.88), so the tool overstates it in three of them. The low level is 0.28 to 0.42 precise (stated 0.33 to 0.44).
 
-What the wrong high + medium calls are (k0b): 556 complete LTRs inside element fragments left by deletions, 250 LTRs of intact elements, 152 solo-LTRs called with ends more than 10% off, 2 elsewhere.
+What the wrong high + medium calls are (k0b): 502 complete LTRs inside element fragments left by deletions, 217 LTRs of intact elements, 135 solo-LTRs called with ends more than 10% off.
 
 ```bash
 python benchmarks/score_printe.py <out>/solo.tsv <simulation>/truth/elements.tsv [--exclude chr6]
@@ -39,10 +39,10 @@ python benchmarks/score_printe.py <out>/solo.tsv <simulation>/truth/elements.tsv
 
 | | Calls | Recall, all 802 | Recall, well-bounded source LTRs (475) | Truncated decoys called | Partial decoys called |
 |---|---|---|---|---|---|
-| LTR_solo, high | 8,185 | 0.582 | 0.783 | 33 / 405 | 29 / 204 |
-| LTR_solo, high + medium | 13,021 | 0.623 | 0.846 | 41 / 405 | 34 / 204 |
+| LTR_solo, high | 7,403 | 0.591 | 0.817 | 25 / 405 | 18 / 204 |
+| LTR_solo, high + medium | 10,358 | 0.632 | 0.857 | 38 / 405 | 27 / 204 |
 
-"Well-bounded" are planted solo-LTRs whose source element had LTR ends that agree with its family. Recall falls with age: 0.88 for LTR-pair divergence below 0.02, 0.83 for 0.02 to 0.05, 0.76 for 0.05 to 0.1 (high + medium). Of the 41 truncated decoys with a call, 27 have only LTRs of another family called inside the planted element, which may be real nested solo-LTRs. Of the 802 planted solo-LTRs, 61 are rejected for internal sequence beside them. In 52 of these the LTR as placed is at least 30 bp shorter than the planted piece: the source element's annotated LTR is longer than its family's library LTR, so the planted piece carries sequence the library counts as internal.
+"Well-bounded" are planted solo-LTRs whose source element had LTR ends that agree with its family. Recall falls with age: 0.89 for LTR-pair divergence below 0.02, 0.84 for 0.02 to 0.05, 0.81 for 0.05 to 0.1 (high + medium). Of the 38 truncated decoys with a call, 27 have only LTRs of another family called inside the planted element, which may be real nested solo-LTRs. Of the planted solo-LTRs that were missed, 55 are best matched by an LTR rejected for internal sequence beside it. In 41 of these the LTR as placed is at least 30 bp shorter than the planted piece: the source element's annotated LTR is longer than its family's library LTR, so the planted piece carries sequence the library counts as internal.
 
 ```bash
 python benchmarks/plant.py --help
@@ -51,42 +51,63 @@ python benchmarks/score.py <out>/solo.tsv truth.tsv --source <LTR_peel prefix> -
 
 ## 3. Sister species
 
-*Oryza longiglumis* and *O. ridleyi* are sister tetraploids. Where *O. ridleyi* has an intact element and *O. longiglumis* has a single LTR at the same site, that LTR is a solo-LTR proven by descent. The sites come from whole-genome alignment of the two assemblies and were not used to build the tool, except that its scores led to two changes in how internal sequence beside an LTR is recognized (it must come from the same kind of element, and it is placed by the ends of its own library entry); the numbers below are after those changes.
+Where one species has an intact element and its sister species has a single LTR at the same site, that LTR is a solo-LTR proven by descent. The sites come from whole-genome alignments of five pairs of assemblies. The two wild rices *Oryza longiglumis* and *O. ridleyi* (sisters of each other) were used while building the tool. *O. minuta* (sister *O. malampuzhaensis*), quinoa (*Chenopodium quinoa*, sister *C. berlandieri*) and cotton (*Gossypium hirsutum*, sister *G. barbadense*) were not: they were run only on finished code.
 
-| Site in *O. longiglumis* | Sites | Called (high or medium, or a copy of one) |
+| Genome | Used in development | Proven solo-LTRs with a TSD, called | Without a TSD, called | Intact in both species, an end LTR called | Truncated copies, an end LTR called |
+|---|---|---|---|---|---|
+| *O. longiglumis* | yes | 327 / 581 (56%) | 50 / 248 (20%) | 367 / 16,875 (2.2%) | 293 / 4,045 (7.2%) |
+| *O. ridleyi* | yes | 320 / 580 (55%) | 50 / 238 (21%) | 507 / 17,581 (2.9%) | 328 / 3,812 (8.6%) |
+| *O. minuta* | no | 391 / 684 (57%) | 37 / 186 (20%) | 352 / 11,845 (3.0%) | 206 / 2,442 (8.4%) |
+| Quinoa | no | 378 / 683 (55%) | 25 / 224 (11%) | 740 / 21,010 (3.5%) | 215 / 2,961 (7.3%) |
+| Cotton | no | 635 / 1,278 (50%) | 26 / 286 (9%) | 2,817 / 62,725 (4.5%) | 334 / 4,849 (6.9%) |
+
+"Called" is high or medium confidence, or a copy of such a call, with ends that overlap the proven solo-LTR by at least 80%. The cotton run (24 hours) was made just before two late bug fixes, which change one candidate in that genome.
+
+Misses among the 581 of *O. longiglumis*: 26% matched an LTR or LTR piece with other ends, 7% were not found by the search, 5% had internal sequence next to them, 4% were judged less than 90% complete. Of the 16,875 intact elements, the input annotation held 12,736 (0.7% had an LTR called) and missed 1,999 (6.4%).
+
+## 4. Stability
+
+A random 2% of the intact elements were left out of the annotation (rows shuffled) and the tool was run again, five times with other random draws. A call counts as changed when it is called (high or medium) in one run and missing in the other, or `low` there with a probability that differs by 0.05 or more, or when it moves between `high` and `medium` with a probability that differs by more than 0.2. Calls inside the left-out elements are ignored.
+
+| Genome | Calls changed, mean of five (range) | Version 1.0.0 with only the row-order fix |
 |---|---|---|
-| Solo-LTR with a TSD | 581 | 55% (another 9% called with ends that differ) |
-| Solo-LTR without a TSD | 248 | 20% (another 21% called with ends that differ) |
-| Intact element, an end LTR called | 16,875 | 2.5% |
-| of these, in the input annotation | 12,736 | 0.8% |
-| of these, missed by the annotation | 1,999 | 7.5% |
+| Rice with planted solo-LTRs | 5.1% (3.4 to 6.8) | 13.8% (8.2 to 21.9) |
+| Simulated k0 | 0.7% (0.5 to 0.9) | 3.2% (1.8 to 5.5) |
+| *O. longiglumis* | 8.2% (6.2 to 12.1) | 19.7% (9.7 to 30.5) |
 
-Misses among the 581: 12% were less than 90% complete, 15% had internal sequence next to them, 8% were not found by the search.
+In version 1.0.0 the order of the rows alone changed the result (8% of the rice calls were lost or gained); it no longer does.
 
-## 4. Ages
+```bash
+python benchmarks/stability.py leave-out <LTR_peel prefix or GFF3> <out> --seed 1
+python benchmarks/stability.py compare <full run> <reduced run> --left-out <out>.left_out.tsv
+```
+
+## 5. Ages
 
 Every run tests its own ages: one LTR of an intact element is dated with its partner hidden and compared with the divergence of the element's own LTR pair.
 
 | Genome | Elements tested | Median estimate / true | 80% of estimates between | Within 2-fold |
 |---|---|---|---|---|
 | Simulated (six genomes) | about 2,000 each | 0.93 to 0.99 | 0.5 and 1.4 | 87 to 91% |
-| Rice | 1,762 | 1.15 | 0.40 and 2.92 | 67% |
+| Rice | 1,757 | 1.12 | 0.42 and 2.88 | 68% |
 | *Arabidopsis thaliana* | 315 | 1.18 | 0.57 and 3.46 | 70% |
-| *Oryza longiglumis* | 1,835 | 0.69 | 0.32 and 1.27 | 73% |
-| Zebra finch | 1,222 | 0.62 | 0.02 and 2.00 | 45% |
+| *Oryza longiglumis* | 1,795 | 0.69 | 0.32 and 1.23 | 72% |
+| Zebra finch | 1,219 | 0.62 | 0.02 and 2.00 | 45% |
 
 Young elements tend to be read too old and old ones too young. Real genomes are harder than simulated ones because the same sites mutate again and again.
 
-## 5. Run time
+## 6. Run time
 
-| Genome | Size | Intact elements | Solo-LTRs (high + medium) | Wall time | Peak memory |
-|---|---|---|---|---|---|
-| *Arabidopsis thaliana* | 120 Mb | 1,082 | 1,140 | 48 s | 0.21 GB |
-| Rice | 386 Mb | 6,379 | 14,071 | 5 min 25 s (7 min 55 s on 16 threads) | 0.42 GB |
-| Zebra finch | 1.14 Gb | 5,370 | 27,073 | 7 min 46 s | 0.62 GB |
-| *Oryza longiglumis* | 1.15 Gb | 28,930 | 41,297 | 53 min on 48 threads | 3.7 GB |
-| Simulated k0 | 374 Mb | 19,695 | 10,134 | 5 min 14 s | 0.27 GB |
+| Genome | Size | Intact elements | Solo-LTRs (high + medium) | Wall time | Threads | Peak memory |
+|---|---|---|---|---|---|---|
+| *Arabidopsis thaliana* | 120 Mb | 1,082 | 733 | 54 s | 32 | 0.21 GB |
+| Rice | 386 Mb | 6,379 | 10,345 | 5 min 42 s | 32 | 0.42 GB |
+| Zebra finch | 1.14 Gb | 5,370 | 27,888 | 8 min 31 s | 32 | 0.62 GB |
+| Simulated k0 | 374 Mb | 19,695 | 10,776 | 7 min 54 s | 16 | 0.25 GB |
+| *Oryza longiglumis* | 1.15 Gb | 28,930 | 35,143 | 1 h 48 min | 16 | 3.6 GB |
+| Quinoa | 1.28 Gb | 40,172 | 38,572 | 8 h 29 min | 16 | 29 GB |
+| Cotton | 2.30 Gb | 90,141 | 131,066 | 23 h 43 min | 16 | 35 GB |
 
-Run time grows with genome size times library size. Maize was not completed: chromosome 1 (308 Mb, library of 23,321 LTRs) was 40% searched after 24 minutes on 80 threads.
+The server was busy during these runs, so the times are upper bounds. Run time grows with genome size times library size. Maize was not completed: chromosome 1 (308 Mb, library of 23,321 LTRs) was 40% searched after 24 minutes on 80 threads.
 
 Rice run on 32 and on 16 threads gave identical tables.

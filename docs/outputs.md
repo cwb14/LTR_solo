@@ -20,8 +20,8 @@ Everything lands in the output folder (`-o`, default `ltr_solo_out`). Coordinate
 |---|---|
 | `chrom`, `start`, `end`, `strand` | Where the LTR is. Strand is that of the element it came from. |
 | `family`, `class` | Family and classification (for example `LTR/Gypsy/Tekay`) of the intact elements whose LTR matches best. |
-| `confidence` | `high` (probability ≥ 0.9), `medium` (≥ 0.5), `low`, or `copy`. |
-| `probability` | Probability that the candidate is a real solo-LTR. See below. |
+| `confidence` | `high` (probability ≥ 0.9 in 95% of 2,000 resamples), `medium` (≥ 0.5 in 95% of them), `low`, or `copy`. |
+| `probability` | Probability that the candidate is a real solo-LTR, averaged over the resamples. See below. |
 | `identity` | Identity to the family's consensus LTR. |
 | `tsd`, `tsd_mismatches` | The 5-bp target-site duplication found on both sides, and its mismatches (0 or 1). `.` and `NA` when there is none. |
 | `ends` | First and last two bases of the LTR, in element orientation (`tg..ca` is canonical). |
@@ -37,13 +37,15 @@ Use `high` and `medium` rows for counts and analyses. `solo.gff3` and `solo.fa` 
 
 `copy` rows are the same solo-LTR again in duplicated DNA (a segmental duplication, the other subgenome of a polyploid). They are real LTRs but not separate solo-LTR formations. Count them if you count LTR sequences, leave them out if you count events.
 
-`low` rows are complete LTRs with no internal sequence beside them, in families or at sites where the evidence does not favor a real insertion. Some are real. The summary says what share to expect.
+`low` rows are complete LTRs with no internal sequence beside them, in families or at sites where the evidence does not favor a real insertion, or does not favor it firmly enough. Some are real. The summary says what share to expect.
 
 ### What the probability means
 
 No target-site duplication is required for a call. Instead, the tool measures two things in your genome: how often a real insertion still shows its duplication (from the intact elements, by age) and how often 5 bp match by chance (the same test with one flank moved 100 bp away). From these it estimates, for each family, what share of its candidates are real insertions, and then gives every candidate a probability. A candidate with a duplication in a family whose candidates mostly have one scores high. A candidate without one can still score high if nearly all candidates of its family are real.
 
-The summary line reports the share expected to be real in each confidence level. On simulated genomes these stated shares were within a few points of the truth (see [benchmarks](benchmarks.md)).
+How sure the tool is of a family's share depends on how much evidence the family has. So the shares are estimated 2,000 times from resampled evidence, and a candidate gets a confidence level only if its probability reaches that level's threshold in 95% of these. A `low` row can therefore have a probability above 0.5, or even above 0.9: in a family with few candidates and no TSD, that probability is too uncertain to rely on. This happens most in small genomes and small families.
+
+The summary line reports the share expected to be real in each confidence level. On simulated genomes the stated share was within 2 points of the truth for `high`, and up to 14 points too high for `medium` (see [benchmarks](benchmarks.md)).
 
 ### Converting age to years
 

@@ -10,7 +10,7 @@ from . import __version__
 from .date import Age, error_range
 from .evidence import Locus
 from .io import open_fasta, revcomp
-from .model import HIGH, MEDIUM, tier
+from .model import HIGH, LEVEL, MEDIUM
 from .pipeline import Result, fam
 
 KEPT = ("high", "medium")
@@ -27,10 +27,11 @@ class Row:
 
 
 def rows(r: Result) -> list[Row]:
-    """Calls sorted by sequence name and position. The first copy of an event carries its confidence; the others are labeled copy."""
+    """Calls sorted by sequence name and position. An insertion copied along with the DNA around it is counted once, at its
+    first copy. Not at the copy with the best evidence: of many copies one shows a TSD by chance."""
     n, seen, out = Counter(r.event), set(), []
-    for x, q, ev in sorted(zip(r.calls, r.prob, r.event), key=lambda t: (t[0].chrom, t[0].start)):
-        out.append(Row(x, q, "copy" if ev in seen else tier(q), ev, n[ev], None))
+    for x, q, ev, t in sorted(zip(r.calls, r.prob, r.event, r.tier), key=lambda t: (t[0].chrom, t[0].start)):
+        out.append(Row(x, q, "copy" if ev in seen else t, ev, n[ev], None))
         seen.add(ev)
     return out
 
@@ -69,7 +70,8 @@ def write(out: str, genome: str, r: Result, rs: list[Row], check: list[tuple[flo
     fa = open_fasta(genome)
     with open(os.path.join(out, "solo.gff3"), "w") as g, open(os.path.join(out, "solo.fa"), "w") as f:
         g.write(f"##gff-version 3\n# ltr_solo {__version__}; solo-LTRs of high and medium confidence and their copies\n")
-        for k, w in enumerate(w for w in rs if w.label != "low"):
+        sure = {w.event for w in rs if w.label in KEPT}         # copies of a low-confidence candidate stay out with it
+        for k, w in enumerate(w for w in rs if w.event in sure):
             x, rep = w.x, r.reps[w.x.rep]
             name = f"{x.chrom}:{x.start + 1}-{x.end}"
             att = [f"ID=soloLTR{k + 1:06d}", f"Name={fam(rep)}", f"classification={rep.cls}", f"confidence={w.label}",
@@ -141,13 +143,14 @@ def text(s: dict, r: Result) -> str:
     n, e = s["n"], s["expected"]
     pc = lambda v: "NA" if v is None else f"{100 * v:.0f}%"
     L = [f"ltr_solo {__version__}",
-         f"{n['high'] + n['medium']} solo-LTRs: {n['high']} high confidence (probability >= {HIGH}; about {pc(e['high'])} expected "
-         f"real), {n['medium']} medium (>= {MEDIUM}; about {pc(e['medium'])})",
+         f"{n['high'] + n['medium']} solo-LTRs: {n['high']} high confidence (probability >= {HIGH} in {LEVEL:.0%} of resamples; "
+         f"about {pc(e['high'])} expected real), {n['medium']} medium (>= {MEDIUM}; about {pc(e['medium'])})",
          f"{n['low']} low-confidence candidates (about {pc(e['low'])} expected real): listed in solo.tsv, not in solo.gff3 or solo.fa",
          f"{n['copy']} copies: the same solo-LTR again, where the DNA around it was duplicated",
          f"{sum(not (x.complete and x.inner == '.') for x in r.loci)} other LTR pieces in rejected.tsv (truncated elements, partial LTRs)",
          f"library: {len(r.reps)} consensus LTRs from {len(r.elements)} intact elements; "
-         f"{len(r.dropped)} families left out after the sample search"]
+         f"{len(r.dropped)} families left out after the sample search; "
+         f"ends of {len(r.moved)} consensus LTRs set by the TSDs of their insertions"]
     if s["range"]:
         lo, mid, hi = s["range"]
         L.append(f"ages: {s['dated']} dated. Check on {s['checked']} intact elements with one LTR hidden: estimate / own LTR pair "
