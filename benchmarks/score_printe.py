@@ -4,11 +4,25 @@
 calls: TSV with chrom start end (1-based closed) and, if present, confidence.
 truth: elements.tsv (0-based half-open) with chrom start end kind pieces. Solos later split by another insertion are left
 out of recall and never counted against a call. A call is right when it overlaps a true solo reciprocally by >= 90%,
-and 'right place, wrong ends' when at least half of both overlap.
+and 'right place, wrong ends' when at least half of both overlap. Where the truth gives true ages (age_k2p_true) and
+the calls carry ages, the ages of the right high- and medium-confidence calls are scored too. A solo-LTR that was in the
+genome before the simulation began has no true age and is left out of that line, which says how many there were.
 """
 import argparse
 import bisect
 import collections
+import statistics
+
+
+def age_accuracy(pairs):
+    """pairs: (estimate, range low, range high, true age) of right calls. Median of estimate / true and the share within
+    2-fold, over the true ages above zero; how often the reported range holds the true age: of all, and (share, number)
+    of the estimates below 0.01."""
+    held = lambda v: (sum(lo <= t <= hi for _, lo, hi, t in v) / len(v) if v else float("nan"), len(v))
+    r = [e / t for e, _, _, t in pairs if t > 0]
+    return {"n": len(pairs), "median_ratio": statistics.median(r) if r else float("nan"),
+            "within_2fold": sum(.5 <= x <= 2 for x in r) / len(r) if r else float("nan"),
+            "inside": held(pairs)[0], "inside_young": held([p for p in pairs if p[0] < .01])}
 
 
 def main():
@@ -26,7 +40,7 @@ def main():
             if x["chrom"] in skip:
                 continue
             if x["kind"] == "solo":
-                solo[x["chrom"]].append((int(x["start"]), int(x["end"]), int(x["n_pieces"]) == 1))
+                solo[x["chrom"]].append((int(x["start"]), int(x["end"]), int(x["n_pieces"]) == 1, float(x["age_k2p_true"]) if x.get("age_k2p_true") else None))
             else:
                 for q in x["pieces"].split(";"):
                     s, e = map(int, q.split("-"))
@@ -64,6 +78,21 @@ def main():
         print(f"{'+'.join(tr) if tr else 'all':12s} calls {n}  precision {k['right'] / max(1, n):.3f}  with loose ends "
               f"{(k['right'] + k['right place, wrong ends']) / max(1, n):.3f}  stated {sum(prob) / max(1, n):.3f}  "
               f"recall {sum(t[2] for _, t in got) / max(1, n_solo):.3f} of {n_solo}  {dict(k)}")
+    pairs, unknown = [], 0
+    for x in C:
+        if x.get("confidence") in ("high", "medium") and "NA" not in (x.get("age", "NA"), x.get("age_low", "NA"), x.get("age_high", "NA")):
+            s, e = int(x["start"]) - 1, int(x["end"])           # 1-based closed -> 0-based half-open
+            ov, t = best(solo[x["chrom"]], s, e, 40)
+            if t and ov / max(e - s, t[1] - t[0]) >= .9:
+                if t[3] is None:
+                    unknown += 1
+                else:
+                    pairs.append((float(x["age"]), float(x["age_low"]), float(x["age_high"]), t[3]))
+    if pairs:
+        a = age_accuracy(pairs)
+        print(f"ages         {a['n']} right calls with an age and a known true age ({unknown} more: true age not known): "
+              f"estimate / true median {a['median_ratio']:.2f}, within 2-fold {a['within_2fold']:.3f}, true age inside the "
+              f"reported range {a['inside']:.3f} (estimates below 0.01: {a['inside_young'][0]:.3f} of {a['inside_young'][1]})")
 
 
 if __name__ == "__main__":

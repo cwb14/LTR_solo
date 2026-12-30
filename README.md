@@ -11,7 +11,8 @@ A solo-LTR is what is left when the two long terminal repeats (LTRs) of an LTR r
 - **Solo-LTRs with a probability, not a yes/no.** A target-site duplication (TSD) is strong evidence for a real insertion, but old solo-LTRs have often lost theirs. LTR_solo does not require one. It measures in your genome how often real insertions keep their TSD and how often chance produces one, and scores every candidate against both.
 - **An age for each solo-LTR that has close enough relatives** (most do), on the same scale as the LTR-pair divergence of intact elements, so the two can be compared directly. The accuracy of the ages is tested on your genome in every run and reported with them.
 - **Family and classification** taken from the intact elements the LTR matches.
-- **One insertion counted once.** Solo-LTRs that were copied along with the DNA around them (segmental duplications, polyploid subgenomes) are grouped.
+- **One insertion counted once.** An LTR found again with the same DNA on both sides is grouped with the first, and every copy says what it is a copy of.
+- **Counts ready to use.** Intact elements, solo-LTRs and their ratio per family, per classification and per superfamily, with the LTR length of each family.
 - **A publication-ready overview figure** (PDF with legend, PNG) and plain tables.
 
 ## Install
@@ -45,12 +46,13 @@ ltr_solo --genome example/genome.fa.gz --ltr example/ath_LTRs -o example_out -t 
 ```
 
 ```
-ltr_solo 1.1.0
+ltr_solo 1.2.0
 29 solo-LTRs: 15 high confidence (probability >= 0.9 in 95% of resamples; about 99% expected real), 14 medium (>= 0.5; about 90%)
 54 low-confidence candidates (about 48% expected real): listed in solo.tsv, not in solo.gff3 or solo.fa
-27 copies: the same solo-LTR again, where the DNA around it was duplicated
+27 copies, the same LTR again with the same DNA on both sides: 5 of 1 solo-LTR, 22 of low-confidence candidates
 522 other LTR pieces in rejected.tsv (truncated elements, partial LTRs)
 library: 119 consensus LTRs from 141 intact elements; 0 families left out after the sample search; ends of 0 consensus LTRs set by the TSDs of their insertions
+solo-LTRs per intact element, every candidate counted by its probability (expected solo-LTRs / intact elements): Copia 4.1 / 32 = 0.13; Gypsy 41.4 / 76 = 0.54; other or unknown 8.1 / 29 = 0.28
 ages: 25 dated. Check on 38 intact elements with one LTR hidden: estimate / own LTR pair median 1.39, 80% between 0.78 and 4.28, 68% within 2-fold
 ages are LTR-pair divergence (K2P) at insertion scale: time = age / (2 x substitution rate)
 ```
@@ -61,12 +63,14 @@ ages are LTR-pair divergence (K2P) at insertion scale: time = age / (2 x substit
 |---|---|
 | `solo.tsv` | Every candidate with its evidence: position, family, class, confidence, probability, TSD, age and age range. |
 | `solo.gff3`, `solo.fa` | The solo-LTRs (high and medium confidence, and their copies) for a genome browser and as sequences. |
-| `families.tsv` | Intact elements and solo-LTRs per family, and their ratio. |
+| `families.tsv` | Intact elements and solo-LTRs per family, their ratio and the family's LTR length. |
+| `classes.tsv` | The same counts per classification (for example `LTR/Gypsy/CRM`). |
+| `library.fa` | The consensus LTRs the genome was searched with. |
 | `rejected.tsv` | LTR pieces that are not solo-LTRs (partial LTRs, truncated elements, tandem arrays), with the reason. |
 | `dating_check.tsv` | The test of the age estimate on this genome. |
 | `figure.pdf`, `figure.png` | The overview figure. Page 2 of the PDF is its legend. |
 
-**How to read the confidence.** `high` means a probability of at least 0.9 of being a real solo-LTR, `medium` at least 0.5, and in both cases firmly: the probability must reach that level in 95% of 2,000 resamples of the evidence. Use `high` when single loci matter, and `high` plus `medium` as the working set. `low` rows are listed for transparency. Most are not real; some have a probability above 0.5 that rests on too little evidence to rely on (small families, small genomes). `copy` rows are an already-counted solo-LTR found again in duplicated DNA. The end of each run prints what share of each level is expected to be real.
+**How to read the confidence.** `high` means a probability of at least 0.9 of being a real solo-LTR, `medium` at least 0.5, and in both cases firmly: the probability must reach that level in 95% of 2,000 resamples of the evidence. Use `high` when single loci matter, and `high` plus `medium` as the working set. `low` rows are listed for transparency. Most are not real; some have a probability above 0.5 that rests on too little evidence to rely on (small families, small genomes). `copy` rows are an already-listed candidate found again with the same DNA on both sides, and `copy_of` gives that candidate's confidence. The end of each run prints what share of each level is expected to be real.
 
 **How to read the age.** Divide by twice the substitution rate to get years, as for intact elements. It is the age of the insertion, not of the recombination that made the solo-LTR.
 
@@ -87,7 +91,7 @@ Most wrong calls are complete LTRs of elements that lost their other parts by de
 
 **Stable calls.** A small change in the input should not change the answer. With a random 2% of the intact elements left out of the annotation, 5% of the calls changed in rice, 0.7% in a simulated genome and 8% in *Oryza longiglumis* (calls that only crossed a confidence threshold with nearly the same probability are not counted). The order of the rows in the annotation and the number of threads change nothing.
 
-**Ages.** In the built-in test (one LTR of an intact element dated with its partner hidden) the median estimate was 0.93 to 0.99 of the true value in simulations, 1.12 in rice, 1.18 in *Arabidopsis*, 0.69 in *O. longiglumis* and 0.62 in zebra finch. Between 87% and 91% of estimates were within 2-fold in simulations, 68% in rice, 70% in *Arabidopsis*, 72% in *O. longiglumis* and 45% in zebra finch. Read single ages as rough, and age distributions as informative. Each run reports its own numbers.
+**Ages.** In the built-in test (one LTR of an intact element dated with its partner hidden) the median estimate was 0.93 to 0.99 of the true value in simulations, 1.12 in rice, 1.18 in *Arabidopsis*, 0.69 in *O. longiglumis* and 0.62 in zebra finch. Between 87% and 91% of estimates were within 2-fold in simulations, 68% in rice, 70% in *Arabidopsis*, 72% in *O. longiglumis* and 45% in zebra finch. For the simulated solo-LTRs whose true age is known (those that inserted during the simulation), the median estimate was 0.88 to 0.95 of it, and the range given with each age held it for 75 to 83% (meant: 80%). Read single ages as rough, and age distributions as informative. Each run reports its own numbers.
 
 **Speed** (32 threads): *Arabidopsis* (120 Mb) 54 s, rice (386 Mb) 6 min, zebra finch (1.1 Gb) 9 min. *O. longiglumis* (1.1 Gb, 29,000 intact elements) took 1 h 48 min on 16 threads. Memory stayed under 4 GB in these runs.
 
@@ -101,6 +105,8 @@ Full tables, and how to reproduce them, are in [docs/benchmarks.md](docs/benchma
 - **Families that are not LTR retrotransposons.** If the input annotation holds short repeats mis-annotated as LTR elements, their copies can be called as solo-LTRs, mostly at medium confidence. Check families with many solo-LTRs and very few intact elements (`families.tsv`).
 - **Elements the annotation missed.** An LTR of an unannotated intact or truncated element is recognized by the internal sequence next to it. That fails for about 6 in 100 such elements.
 - **Consensus LTRs that are far too short.** Ends that are off are corrected from the insertions' TSDs. When an end is short by more than 90 bp, its copies stay rejected for internal sequence beside them, because only 150 bp of internal sequence are searched. Seen for 9 of 37,855 consensus LTRs in cotton, most of them 2 to 4 kb long.
+- **Ages near zero are often too low.** In simulations, the range given with an age below 0.01 held the true age for only 34 to 68% of the solo-LTRs, and nearly all the others were older. An age of exactly 0 has the range 0 to 0.
+- **A large `copies` number is not that many events.** In rice, *Arabidopsis* and *O. longiglumis*, 78 to 93% of the copies of solo-LTRs were in groups of more than four: one LTR found many times with the same DNA beside it, more often than a duplicated chromosome segment or a second subgenome explains ([docs/outputs.md](docs/outputs.md) lists the causes).
 - **Truncated LTRs.** An LTR must be at least 90% complete to be called. Solo-LTRs that lost more are in `rejected.tsv` as `partial_LTR`.
 
 ## Citation

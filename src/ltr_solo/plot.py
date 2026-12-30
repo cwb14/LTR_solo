@@ -25,7 +25,7 @@ from matplotlib.patches import Circle, FancyArrowPatch, Polygon, Rectangle
 
 from . import __version__
 from .evidence import TSD, find_tsd
-from .io import InputError, open_fasta, read_elements, revcomp
+from .io import InputError, open_fasta, read_elements, revcomp, superfamily
 
 MM = 1 / 25.4
 WIDTH = 180
@@ -61,10 +61,7 @@ def _num(x) -> float | None:
     return v if v == v else None
 
 
-def sup(cls: str) -> str:
-    p = (cls or "").split("/")
-    s = p[1].lower() if len(p) > 1 else ""
-    return "Copia" if s in ("copia", "ty1", "ty1/copia") else "Gypsy" if s in ("gypsy", "ty3", "ty3/gypsy") else "other"
+sup = superfamily
 
 
 def _get(fa, lens: dict, chrom: str, a: int, b: int) -> str:
@@ -189,8 +186,12 @@ def load(out: str, genome: str, ltr: str) -> dict:
         els = read_elements(ltr)
     except (InputError, OSError):
         els = []
+    first = {}                                      # event: confidence of its first row, the one that is not a copy
+    for r in solo:
+        first.setdefault(r.get("event"), r.get("confidence"))
     return {"calls": calls, "fams": _table(os.path.join(out, "families.tsv")), "els": els,
-            "labels": Counter(r.get("confidence") for r in solo)}
+            "labels": Counter(r.get("confidence") for r in solo),
+            "copies_called": sum(r.get("confidence") == "copy" and first[r.get("event")] in KEPT for r in solo)}
 
 
 # ----------------------------------------------------------------------------------------------------- drawing
@@ -525,8 +526,8 @@ def legend_text(N: dict, ex, prefix) -> tuple[str, list[tuple[str, str]], str]:
                        "sits inside its own TSD (orange), and the flanks differ because the two inserted at different "
                        "places. Gray bars join identical LTR bases."))
     note = (f"Drawn are the solo-LTRs called with high or medium confidence. {g('low-confidence candidates (not drawn)'):,} "
-            f"weaker candidates are left out, and {g('copies of a solo-LTR (drawn once)'):,} copies of a solo-LTR, made "
-            f"when the DNA around it was duplicated, are drawn once.")
+            f"weaker candidates are left out, and {g('copies of the solo-LTRs called (not drawn again)'):,} copies of the "
+            f"solo-LTRs called, the same LTR again with the same DNA on both sides, are not drawn again.")
     if n and not ex:
         note += " No solo-LTR passed the checks for a worked example, so none is shown."
     return head, P, note
@@ -624,7 +625,7 @@ def _figure(out: str, genome: str, ltr: str) -> None:
     N["high confidence"] = (D["labels"].get("high", 0), "solo.tsv")
     N["medium confidence"] = (D["labels"].get("medium", 0), "solo.tsv")
     N["low-confidence candidates (not drawn)"] = (D["labels"].get("low", 0), "solo.tsv")
-    N["copies of a solo-LTR (drawn once)"] = (D["labels"].get("copy", 0), "solo.tsv")
+    N["copies of the solo-LTRs called (not drawn again)"] = (D["copies_called"], "solo.tsv")
     N["intact elements"] = (len(els), "--ltr elements")
     # TSD evidence
     has, has_ctl = tsd_found(fa, lens, [(c["chrom"], c["start"], c["end"]) for c in calls])

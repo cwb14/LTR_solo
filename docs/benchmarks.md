@@ -6,7 +6,7 @@ All runs used the defaults on a shared 256-core server, with 16 or 32 threads (t
 
 Six genomes of 360 to 380 Mb simulated with [PrinTE](https://github.com/cwb14/PrinTE), each with about 20,000 intact elements annotated by LTR_peel. Every insertion, deletion and solo-LTR is recorded. Two genomes (`k0`, `k2`) were used while building the tool. No rule was chosen on the other four.
 
-A call is right when it overlaps a true solo-LTR by at least 90% in both directions. One row per insertion: copies of a solo-LTR in duplicated DNA are not counted again. "Stated" is the share of real calls the tool itself reported for that level.
+A call is right when it overlaps a true solo-LTR by at least 90% in both directions. One row per insertion: copies of a solo-LTR (the same LTR again with the same DNA on both sides) are not counted again. "Stated" is the share of real calls the tool itself reported for that level.
 
 | Genome | Used in development | Level | Calls | Precision | Stated | Recall |
 |---|---|---|---|---|---|---|
@@ -95,6 +95,19 @@ Every run tests its own ages: one LTR of an intact element is dated with its par
 | Zebra finch | 1,219 | 0.62 | 0.02 and 2.00 | 45% |
 
 Young elements tend to be read too old and old ones too young. Real genomes are harder than simulated ones because the same sites mutate again and again.
+
+The test above uses intact elements. The simulations also record the true age of every solo-LTR that inserted during the simulated time (ages up to 0.075), so the ages of these solo-LTRs can be scored directly (right calls of high and medium confidence). Solo-LTRs that were in the genome before the simulation began have no true age and are not scored.
+
+| Genome | Used in development | Solo-LTRs scored | Not scored (no true age) | Median estimate / true | Within 2-fold | True age inside the reported range | Same, estimates below 0.01 |
+|---|---|---|---|---|---|---|---|
+| k0 | yes | 7,430 | 2,607 | 0.88 | 86% | 78% | 38% of 877 |
+| k2 | yes | 9,796 | 4,149 | 0.93 | 90% | 81% | 53% of 1,002 |
+| k0b | no | 7,336 | 2,503 | 0.88 | 87% | 77% | 39% of 831 |
+| k0c | no | 7,233 | 2,667 | 0.89 | 87% | 75% | 34% of 797 |
+| s50 | no | 3,210 | 1,241 | 0.89 | 87% | 75% | 34% of 379 |
+| L1 | no | 3,930 | 393 | 0.95 | 93% | 83% | 68% of 730 |
+
+The range given with each age is meant to hold the true age 80% of the time, and over the scored solo-LTRs it nearly does (75 to 83%). It fails for the youngest: the range of an estimate below 0.01 held the true age in 34 to 68% of the cases, and where it missed, the true age was nearly always above it (93 to 98% of the misses). A third to a half of those misses are estimates of exactly 0, whose range is 0 to 0. How well the oldest solo-LTRs are dated cannot be read from these simulations, because they are the ones without a true age. `score_printe.py` prints these numbers in its `ages` line.
 
 ## 6. Run time
 

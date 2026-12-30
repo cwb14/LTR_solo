@@ -99,6 +99,13 @@ _SUPER = {"copia": "Copia", "ty1": "Copia", "ty1/copia": "Copia", "ty1_copia": "
           "ty3/gypsy": "Gypsy", "ty3_gypsy": "Gypsy"}
 
 
+def superfamily(cls: str) -> str:
+    """'Copia', 'Gypsy' or 'other' from a classification such as LTR/Gypsy/Tekay."""
+    p = (cls or "").split("/")
+    s = _SUPER.get(p[1].lower(), "") if len(p) > 1 else ""
+    return s if s in ("Copia", "Gypsy") else "other"
+
+
 def _class(raw: str) -> str:
     """LTR/<superfamily>/<clade> from 'LTR/Gypsy' (EDTA, LTR_retriever) or 'Class_I|LTR|Ty3/gypsy|chromovirus|Tekay'
     (DANTE_LTR); 'unknown' for what is not given."""

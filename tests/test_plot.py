@@ -35,7 +35,15 @@ def test_figure_on_a_run(toy, tmp_path):
     assert int(n["solo-LTRs called (high and medium confidence)"]) == called == 36
     assert float(n["solo-LTRs with a TSD, recomputed from the genome (%)"]) == pytest.approx(
         float(n["solo-LTRs with a TSD (%)"]))                                     # the figure's rule is the run's rule
-    assert "example solo-LTR" in n
+    assert "example solo-LTR" in n and "copies of the solo-LTRs called (not drawn again)" in n
+
+
+def test_the_figure_counts_the_copies_of_called_solo_ltrs_only(tmp_path):
+    from test_report import written
+    from ltr_solo.plot import load
+    written(tmp_path)                       # one copy of a high-confidence solo-LTR, one of a low-confidence candidate
+    D = load(str(tmp_path), str(tmp_path / "g.fa"), str(tmp_path / "no_such_annotation"))
+    assert D["labels"]["copy"] == 2 and D["copies_called"] == 1
 
 
 def test_figure_with_no_solo_ltr(tmp_path):

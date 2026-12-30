@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0
+
+Clearer outputs. The calls, probabilities and ages are those of 1.1.0.
+
+- **Copies say what they are a copy of.** New column `copy_of` in `solo.tsv` (an attribute in `solo.gff3`): the confidence of the candidate that a `copy` row repeats. The summary says how many copies belong to called solo-LTRs and how many to low-confidence candidates.
+- **One name per candidate.** New column `id` in `solo.tsv`. The same name is the `ID` in `solo.gff3` (so these IDs are no longer numbered without gaps) and the last word of each header in `solo.fa`.
+- **New columns:** `length` in `solo.tsv`, `ltr_length` in `families.tsv` (before `note`). The new columns of `solo.tsv` come after all the others.
+- **New files:** `classes.tsv`, the counts and the solo-to-intact ratio per classification, and `library.fa`, the consensus LTRs the genome was searched with. The summary gives the ratio for Copia, Gypsy and the rest.
+- **Fixed:** an age of zero was printed as `-0.0000`.
+- **Fixed:** a run stopped with an error while writing its tables when a tenth of the elements in its dating check were dated zero. Such a run now gives `NA` as the upper age limit.
+- **Fixed:** the figure legend and `figure_numbers.tsv` counted the copies of low-confidence candidates as copies of solo-LTRs.
+- **Docs:** what a `copy` is. Most copies come in groups of more than four, more than a duplicated chromosome segment or a second subgenome explains.
+- **Benchmarks:** `benchmarks/score_printe.py` also scores the ages of solo-LTRs against their true ages in simulations. The age range holds the true age for 75 to 83% of the solo-LTRs (meant: 80%), but for only 34 to 68% of those with an estimate below 0.01.
+
 ## 1.1.0
 
 Calls that stay put when the input changes a little. Expect fewer calls than with 1.0.0, mostly fewer at medium confidence and in small families.

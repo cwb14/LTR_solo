@@ -30,6 +30,12 @@ def test_class_names():
     assert _class("LTR/Copia/Ale") == "LTR/Copia/Ale"
 
 
+def test_superfamily_of_a_classification():
+    from ltr_solo.io import superfamily
+    assert [superfamily(c) for c in ("LTR/Gypsy/Tekay", "LTR/Copia/Ale", "LTR/Ty1_copia/x", "LTR/Ty3_gypsy/x")] == ["Gypsy", "Copia", "Copia", "Gypsy"]
+    assert [superfamily(c) for c in ("LTR/unknown/unknown", "mixture/mixture/unknown", "LTR", "", None)] == ["other"] * 5
+
+
 def test_peel_ids_are_one_based_closed_and_old_tables_are_refused(tmp_path):
     p = tmp_path / "x_depth0_clean_ltr.tsv"
     p.write_text("#seq_id\tltr5_len\tltr3_len\tk2p\tfamily\nchr1:101-5100#LTR/Gypsy/Tekay\t400\t410\t0.02\tfam7\n")

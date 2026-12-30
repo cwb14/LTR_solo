@@ -64,7 +64,7 @@ def test_files_agree_with_each_other_and_with_the_genome(toy, run):
     for r, g in zip(t, gff):
         assert (g[0], g[3], g[4], g[6], g[2]) == (r["chrom"], r["start"], r["end"], r["strand"], "solo_LTR")
         s = fa.fetch(r["chrom"], int(r["start"]) - 1, int(r["end"]))       # 1-based closed on file
-        assert seqs[f">{r['chrom']}:{r['start']}-{r['end']}({r['strand']}) {r['family']} {r['class']} {r['confidence']}"] == \
+        assert seqs[f">{r['chrom']}:{r['start']}-{r['end']}({r['strand']}) {r['family']} {r['class']} {r['confidence']} {r['id']}"] == \
             (revcomp(s) if r["strand"] == "-" else s)
         assert 0 <= float(r["age"]) < .2 and int(r["relatives"]) >= 3     # planted at 3% from the source: age about 0.06
     fam = {r["family"]: r for r in table(run / "families.tsv")}
